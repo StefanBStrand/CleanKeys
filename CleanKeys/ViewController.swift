@@ -15,7 +15,10 @@ class ViewController: NSViewController {
     private var runLoopSource: CFRunLoopSource?
     private var unlockDeadline: ContinuousClock.Instant?
     private var isKeyboardDisabled = false
-    private var isConfirmingLock = false
+    private var isStartingLock = false
+    var onCountdownChange: ((Int64?) -> Void)?
+    private static let durationRange = 5...25
+    static let cleaningDurations = stride(from: durationRange.lowerBound, through: durationRange.upperBound, by: 5)
     private static let logger = Logger(subsystem: "Devstrand.CleanKeys", category: "KeyboardLock")
 
     @IBOutlet weak var countdownLabel: NSTextField!
@@ -29,15 +32,13 @@ class ViewController: NSViewController {
 
     private let defaultDisableDurationKey = "defaultDisableDuration"
     private let initialDefaultDuration = 10
-    private let maximumLockDuration = 25
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let savedDuration = UserDefaults.standard.integer(forKey: defaultDisableDurationKey)
-        let initialDuration = min(max(savedDuration == 0 ? initialDefaultDuration : savedDuration, 5), maximumLockDuration)
-        durationSlider.minValue = 5
-        durationSlider.maxValue = Double(maximumLockDuration)
-        durationSlider.integerValue = initialDuration
+        durationSlider.minValue = Double(Self.durationRange.lowerBound)
+        durationSlider.maxValue = Double(Self.durationRange.upperBound)
+        durationSlider.integerValue = Self.cleaningDurations.contains(savedDuration) ? savedDuration : initialDefaultDuration
         countdownLabel.font = .monospacedDigitSystemFont(ofSize: 28, weight: .semibold)
         countdownLabel.setAccessibilityLabel("Time remaining")
         durationSlider.setAccessibilityLabel("Lock duration in seconds")
@@ -67,6 +68,7 @@ class ViewController: NSViewController {
         super.viewDidAppear()
         NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
         if let window = view.window {
+            (NSApp.delegate as? AppDelegate)?.registerMainWindow(window)
             NotificationCenter.default.addObserver(self, selector: #selector(unlockForNotification(_:)),
                                                    name: NSWindow.willCloseNotification, object: window)
         }
@@ -78,26 +80,38 @@ class ViewController: NSViewController {
         UserDefaults.standard.set(duration, forKey: defaultDisableDurationKey)
     }
 
-    private var selectedDuration: Int {
-        min(max(durationSlider.integerValue, 5), maximumLockDuration)
+    var selectedDuration: Int {
+        min(max(durationSlider.integerValue, Self.durationRange.lowerBound), Self.durationRange.upperBound)
+    }
+
+    func selectDuration(_ seconds: Int) {
+        guard !isKeyboardDisabled, !isStartingLock, Self.cleaningDurations.contains(seconds) else { return }
+        durationSlider.integerValue = seconds
+        durationSliderChanged(durationSlider)
     }
 
     @IBAction func disableInput(_ sender: NSButton) {
+        toggleKeyboardLock(confirm: true)
+    }
+
+    func toggleKeyboardLock(confirm: Bool) {
         if isKeyboardDisabled {
             enableKeyboard()
             return
         }
-        guard !isConfirmingLock else { return }
-        isConfirmingLock = true
-        defer { isConfirmingLock = false }
+        guard !isStartingLock else { return }
+        isStartingLock = true
+        defer { isStartingLock = false }
 
-        let alert = NSAlert()
-        alert.messageText = "Disable Input"
-        alert.informativeText = "This will disable your keyboard for \(selectedDuration) seconds. Do you want to proceed?"
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Disable")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if confirm {
+            let alert = NSAlert()
+            alert.messageText = "Disable Input"
+            alert.informativeText = "This will disable your keyboard for \(selectedDuration) seconds. Do you want to proceed?"
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Disable")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
         disableKeyboard()
     }
 
@@ -189,6 +203,7 @@ class ViewController: NSViewController {
             self?.updateCountdown()
         }
         countdownTimer = countdown
+        // Common modes include AppKit menu tracking, so the menu can stay open at expiry.
         RunLoop.main.add(countdown, forMode: .common)
         let unlock = Timer(timeInterval: TimeInterval(duration), repeats: false) { [weak self] _ in
             self?.enableKeyboard()
@@ -232,6 +247,7 @@ class ViewController: NSViewController {
         // Presentation only: reuse the existing deadline and 0.25-second countdown updates.
         countdownProgress.doubleValue = min(countdownProgress.maxValue, max(0, remainingSeconds))
         let seconds = remaining.seconds + (remaining.attoseconds > 0 ? 1 : 0)
+        onCountdownChange?(seconds)
         countdownLabel.stringValue = "\(seconds) \(seconds == 1 ? "second" : "seconds") remaining"
         countdownLabel.setAccessibilityValue(countdownLabel.stringValue)
         countdownLabel.isHidden = false
@@ -272,6 +288,7 @@ class ViewController: NSViewController {
         // Keep the countdown's fixed-height slot in both states so Unlock never moves.
         countdownLabel.isHidden = false
         if !isKeyboardDisabled {
+            onCountdownChange?(nil)
             countdownLabel.stringValue = ""
             countdownLabel.setAccessibilityValue(nil)
         }
@@ -297,6 +314,8 @@ class ViewController: NSViewController {
     }
 
     private func showAlert(_ title: String, _ message: String) {
+        // A menu bar lock can fail while another application is frontmost.
+        NSApp.activate()
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
