@@ -109,7 +109,7 @@ class ViewController: NSViewController {
         guard accessibilityTrusted else {
             ViewController.logger.error("Accessibility permission unavailable; keyboard lock not started.")
             showAlert("Accessibility permission required",
-                      "Allow CleanKeys in System Settings > Privacy & Security > Accessibility, then try again. If access is still unavailable, quit and reopen CleanKeys. The keyboard has not been disabled.")
+                      "Allow CrumbMode in System Settings > Privacy & Security > Accessibility, then try again. If access is still unavailable, quit and reopen CrumbMode. The keyboard has not been disabled.")
             return
         }
 
@@ -159,7 +159,7 @@ class ViewController: NSViewController {
         ) else {
             ViewController.logger.error("Could not create keyboard event tap.")
             showAlert("Could not disable keyboard",
-                      "macOS could not create the keyboard event tap. Check CleanKeys in System Settings > Privacy & Security > Accessibility and reopen the app if needed. The keyboard has not been disabled.")
+                      "macOS could not create the keyboard event tap. Check CrumbMode in System Settings > Privacy & Security > Accessibility and reopen the app if needed. The keyboard has not been disabled.")
             return
         }
         eventTap = tap
@@ -249,7 +249,7 @@ class ViewController: NSViewController {
     // Presentation mirrors the existing lock state; it never starts or stops a session.
     private func updatePresentation() {
         guard isViewLoaded else { return }
-        headingLabel.stringValue = isKeyboardDisabled ? "Keyboard Locked" : "CleanKeys"
+        headingLabel.stringValue = isKeyboardDisabled ? "Keyboard Locked" : "CrumbMode"
         supportingLabel.stringValue = isKeyboardDisabled
             ? "Your keyboard is temporarily locked."
             : "Temporarily block keys while you clean."
