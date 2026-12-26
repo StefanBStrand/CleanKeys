@@ -15,6 +15,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let statusMenu = NSMenu()
     private let durationItem = NSMenuItem(title: "Cleaning Duration", action: nil, keyEquivalent: "")
+    private let smartItem = NSMenuItem(title: "Smart Countdown", action: #selector(toggleSmartCountdown), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let window = NSApp.windows.first(where: { $0.contentViewController is ViewController }) {
@@ -46,25 +47,28 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         durationItem.submenu = durations
         statusMenu.addItem(durationItem)
+        smartItem.target = self
+        statusMenu.addItem(smartItem)
         statusMenu.addItem(.separator())
         statusMenu.addItem(withTitle: "Quit CrumbMode", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
 
-        controller.onCountdownChange = { [weak self] seconds in
-            self?.updateStatus(seconds: seconds)
+        controller.onStatusTitleChange = { [weak self] title in
+            self?.updateStatus(title: title)
         }
-        updateStatus(seconds: nil)
+        updateStatus(title: "")
     }
 
-    private func updateStatus(seconds: Int64?) {
-        guard let button = statusItem?.button else { return }
-        let title = seconds.map { "\($0)s" } ?? ""
-        if seconds != nil, button.title == title { return }
+    private func updateStatus(title: String) {
+        guard let button = statusItem?.button, let controller else { return }
+        if controller.isKeyboardDisabled, button.title == title { return }
         button.title = title
-        let action = seconds == nil ? "Lock Keyboard" : "Unlock Keyboard"
-        button.imagePosition = seconds == nil ? .imageOnly : .imageLeading
+        let action = controller.isKeyboardDisabled ? "Unlock Keyboard" : "Lock Keyboard"
+        button.imagePosition = controller.isKeyboardDisabled ? .imageLeading : .imageOnly
         button.toolTip = action
         button.setAccessibilityLabel("CrumbMode, \(action)")
-        durationItem.isEnabled = seconds == nil
+        durationItem.isEnabled = !controller.isKeyboardDisabled
+        smartItem.isEnabled = !controller.isKeyboardDisabled
+        smartItem.state = controller.smartCountdownEnabled ? .on : .off
     }
 
     @objc private func statusClicked(_ button: NSStatusBarButton) {
@@ -82,6 +86,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectDuration(_ sender: NSMenuItem) {
         controller?.selectDuration(sender.tag)
+    }
+
+    @objc private func toggleSmartCountdown() {
+        guard let controller else { return }
+        controller.toggleSmartCountdown()
+        smartItem.state = controller.smartCountdownEnabled ? .on : .off
     }
 
     @objc private func openWindow() {

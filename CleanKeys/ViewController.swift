@@ -8,16 +8,52 @@ import ApplicationServices
 import IOKit.hidsystem
 import OSLog
 
+private enum LockState {
+    static let cleaningRange = 5...25
+    static let waitLimit = 10
+
+    case idle
+    case waiting(until: ContinuousClock.Instant, cleaningSeconds: Int)
+    case cleaning(until: ContinuousClock.Instant)
+
+    var deadline: ContinuousClock.Instant? {
+        switch self {
+        case .idle: return nil
+        case .waiting(let until, _), .cleaning(let until): return until
+        }
+    }
+
+    var isWaiting: Bool {
+        if case .waiting = self { return true }
+        return false
+    }
+
+    static func start(at now: ContinuousClock.Instant, seconds: Int, smart: Bool) -> Self {
+        if smart {
+            return .waiting(until: now.advanced(by: .seconds(waitLimit)), cleaningSeconds: seconds)
+        }
+        return .cleaning(until: now.advanced(by: .seconds(seconds)))
+    }
+
+    mutating func beginCleaning(at now: ContinuousClock.Instant) -> Bool {
+        guard case .waiting(let timeout, let seconds) = self, now < timeout else { return false }
+        // The waiting deadline is 10 seconds after activation. Never exceed 35 seconds total.
+        let hardLimit = timeout.advanced(by: .seconds(Self.cleaningRange.upperBound))
+        self = .cleaning(until: min(now.advanced(by: .seconds(seconds)), hardLimit))
+        return true
+    }
+}
+
 class ViewController: NSViewController {
     private var disableTimer: Timer?
     private var countdownTimer: Timer?
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var unlockDeadline: ContinuousClock.Instant?
-    private var isKeyboardDisabled = false
+    private var lockState = LockState.idle
+    var isKeyboardDisabled: Bool { lockState.deadline != nil }
     private var isStartingLock = false
-    var onCountdownChange: ((Int64?) -> Void)?
-    private static let durationRange = 5...25
+    var onStatusTitleChange: ((String) -> Void)?
+    private static let durationRange = LockState.cleaningRange
     static let cleaningDurations = stride(from: durationRange.lowerBound, through: durationRange.upperBound, by: 5)
     private static let logger = Logger(subsystem: "Devstrand.CleanKeys", category: "KeyboardLock")
 
@@ -27,14 +63,19 @@ class ViewController: NSViewController {
     @IBOutlet weak var durationLabel: NSTextField!
     @IBOutlet private weak var headingLabel: NSTextField!
     @IBOutlet private weak var supportingLabel: NSTextField!
+    @IBOutlet private weak var footerLabel: NSTextField!
     @IBOutlet private weak var keyboardIcon: NSImageView!
     @IBOutlet private weak var countdownProgress: NSProgressIndicator!
 
+    private var originalFooterText = ""
     private let defaultDisableDurationKey = "defaultDisableDuration"
+    private let smartCountdownKey = "smartCountdown"
+    var smartCountdownEnabled: Bool { UserDefaults.standard.bool(forKey: smartCountdownKey) }
     private let initialDefaultDuration = 10
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        originalFooterText = footerLabel.stringValue
         let savedDuration = UserDefaults.standard.integer(forKey: defaultDisableDurationKey)
         durationSlider.minValue = Double(Self.durationRange.lowerBound)
         durationSlider.maxValue = Double(Self.durationRange.upperBound)
@@ -90,6 +131,11 @@ class ViewController: NSViewController {
         durationSliderChanged(durationSlider)
     }
 
+    func toggleSmartCountdown() {
+        guard !isKeyboardDisabled, !isStartingLock else { return }
+        UserDefaults.standard.set(!smartCountdownEnabled, forKey: smartCountdownKey)
+    }
+
     @IBAction func disableInput(_ sender: NSButton) {
         toggleKeyboardLock(confirm: true)
     }
@@ -106,7 +152,9 @@ class ViewController: NSViewController {
         if confirm {
             let alert = NSAlert()
             alert.messageText = "Disable Input"
-            alert.informativeText = "This will disable your keyboard for \(selectedDuration) seconds. Do you want to proceed?"
+            alert.informativeText = smartCountdownEnabled
+                ? "Your keyboard locks immediately. The first key press starts a \(selectedDuration)-second countdown. Without a press, it unlocks after \(LockState.waitLimit) seconds."
+                : "This will disable your keyboard for \(selectedDuration) seconds. Do you want to proceed?"
             alert.alertStyle = .warning
             alert.addButton(withTitle: "Disable")
             alert.addButton(withTitle: "Cancel")
@@ -153,18 +201,29 @@ class ViewController: NSViewController {
                     controller.enableKeyboard()
                     return Unmanaged.passUnretained(event)
                 }
-                guard controller.isKeyboardDisabled,
-                      let deadline = controller.unlockDeadline,
-                      ContinuousClock.now < deadline else {
+                let now = ContinuousClock.now
+                guard let deadline = controller.lockState.deadline, now < deadline else {
                     controller.enableKeyboard()
                     return Unmanaged.passUnretained(event)
                 }
                 if type.rawValue == UInt32(NSEvent.EventType.systemDefined.rawValue) {
-                    let category = controller.auxiliaryControlCategory(event)
                     // Preserve other subtypes (including auxiliary mouse buttons) and unknown controls.
-                    return category == nil ? Unmanaged.passUnretained(event) : nil
+                    guard let isPress = controller.auxiliaryControlPress(event) else {
+                        return Unmanaged.passUnretained(event)
+                    }
+                    if isPress { controller.beginCleaningIfWaiting(at: now) }
+                    return nil
                 }
                 if type == .keyDown || type == .keyUp || type == .flagsChanged {
+                    if controller.lockState.isWaiting {
+                        if type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                            controller.beginCleaningIfWaiting(at: now)
+                        } else if type == .flagsChanged,
+                                  let key = CGKeyCode(exactly: event.getIntegerValueField(.keyboardEventKeycode)),
+                                  CGEventSource.keyState(.hidSystemState, key: key) {
+                            controller.beginCleaningIfWaiting(at: now)
+                        }
+                    }
                     return nil
                 }
                 return Unmanaged.passUnretained(event)
@@ -185,8 +244,7 @@ class ViewController: NSViewController {
         }
         runLoopSource = source
         let duration = selectedDuration
-        unlockDeadline = ContinuousClock.now.advanced(by: .seconds(duration))
-        isKeyboardDisabled = true
+        lockState = .start(at: .now, seconds: duration, smart: smartCountdownEnabled)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
 
@@ -197,22 +255,41 @@ class ViewController: NSViewController {
             return
         }
 
-        updatePresentation()
-        updateCountdown()
         let countdown = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.updateCountdown()
         }
         countdownTimer = countdown
         // Common modes include AppKit menu tracking, so the menu can stay open at expiry.
         RunLoop.main.add(countdown, forMode: .common)
-        let unlock = Timer(timeInterval: TimeInterval(duration), repeats: false) { [weak self] _ in
+        scheduleUnlockAndRefresh()
+    }
+
+    private func beginCleaningIfWaiting(at now: ContinuousClock.Instant) {
+        guard lockState.beginCleaning(at: now) else { return }
+        scheduleUnlockAndRefresh()
+    }
+
+    private func scheduleUnlockAndRefresh() {
+        // Replace the waiting timeout when cleaning starts. Keep the same countdown timer.
+        disableTimer?.invalidate()
+        let now = ContinuousClock.now
+        guard let deadline = lockState.deadline, now < deadline else {
+            enableKeyboard()
+            return
+        }
+        let remaining = now.duration(to: deadline).components
+        let interval = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+        let unlock = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
             self?.enableKeyboard()
         }
         disableTimer = unlock
         RunLoop.main.add(unlock, forMode: .common)
+        updatePresentation()
+        updateCountdown()
     }
 
-    private func auxiliaryControlCategory(_ event: CGEvent) -> String? {
+    // nil passes through, false blocks a release or repeat, true blocks a fresh press.
+    private func auxiliaryControlPress(_ event: CGEvent) -> Bool? {
         guard let auxiliary = NSEvent(cgEvent: event), auxiliary.type == .systemDefined,
               auxiliary.subtype.rawValue == NX_SUBTYPE_AUX_CONTROL_BUTTONS else { return nil }
         // NX auxiliary data1: high 16 bits are control type; bits 8–15 are down/up.
@@ -222,33 +299,35 @@ class ViewController: NSViewController {
         guard state == NX_KEYDOWN || state == NX_KEYUP else { return nil }
         switch keyType {
         case NX_KEYTYPE_PLAY, NX_KEYTYPE_NEXT, NX_KEYTYPE_PREVIOUS,
-             NX_KEYTYPE_FAST, NX_KEYTYPE_REWIND:
-            return "media playback"
-        case NX_KEYTYPE_SOUND_UP, NX_KEYTYPE_SOUND_DOWN, NX_KEYTYPE_MUTE:
-            return "volume"
-        case NX_KEYTYPE_BRIGHTNESS_UP, NX_KEYTYPE_BRIGHTNESS_DOWN:
-            return "display brightness"
-        case NX_KEYTYPE_ILLUMINATION_UP, NX_KEYTYPE_ILLUMINATION_DOWN, NX_KEYTYPE_ILLUMINATION_TOGGLE:
-            return "keyboard backlight"
+             NX_KEYTYPE_FAST, NX_KEYTYPE_REWIND,
+             NX_KEYTYPE_SOUND_UP, NX_KEYTYPE_SOUND_DOWN, NX_KEYTYPE_MUTE,
+             NX_KEYTYPE_BRIGHTNESS_UP, NX_KEYTYPE_BRIGHTNESS_DOWN,
+             NX_KEYTYPE_ILLUMINATION_UP, NX_KEYTYPE_ILLUMINATION_DOWN, NX_KEYTYPE_ILLUMINATION_TOGGLE:
+            return state == NX_KEYDOWN && (auxiliary.data1 & 1) == 0
         default:
             return nil
         }
     }
 
     private func updateCountdown() {
-        guard isKeyboardDisabled, let deadline = unlockDeadline else { return }
+        guard let deadline = lockState.deadline else { return }
         let now = ContinuousClock.now
         guard now < deadline else {
             enableKeyboard()
             return
         }
         let remaining = now.duration(to: deadline).components
+        let seconds = remaining.seconds + (remaining.attoseconds > 0 ? 1 : 0)
+        let timeText = "\(seconds) \(seconds == 1 ? "second" : "seconds")"
+        if lockState.isWaiting {
+            footerLabel.stringValue = "No keypress? Automatically unlocks in \(timeText)."
+            return
+        }
         let remainingSeconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
         // Presentation only: reuse the existing deadline and 0.25-second countdown updates.
         countdownProgress.doubleValue = min(countdownProgress.maxValue, max(0, remainingSeconds))
-        let seconds = remaining.seconds + (remaining.attoseconds > 0 ? 1 : 0)
-        onCountdownChange?(seconds)
-        countdownLabel.stringValue = "\(seconds) \(seconds == 1 ? "second" : "seconds") remaining"
+        onStatusTitleChange?("\(seconds)s")
+        countdownLabel.stringValue = "\(timeText) remaining"
         countdownLabel.setAccessibilityValue(countdownLabel.stringValue)
         countdownLabel.isHidden = false
     }
@@ -265,6 +344,7 @@ class ViewController: NSViewController {
     // Presentation mirrors the existing lock state; it never starts or stops a session.
     private func updatePresentation() {
         guard isViewLoaded else { return }
+        if !lockState.isWaiting { footerLabel.stringValue = originalFooterText }
         headingLabel.stringValue = isKeyboardDisabled ? "Keyboard Locked" : "CrumbMode"
         supportingLabel.stringValue = isKeyboardDisabled
             ? "Your keyboard is temporarily locked."
@@ -287,16 +367,22 @@ class ViewController: NSViewController {
             : "Temporarily block keyboard input for the selected duration.")
         // Keep the countdown's fixed-height slot in both states so Unlock never moves.
         countdownLabel.isHidden = false
-        if !isKeyboardDisabled {
-            onCountdownChange?(nil)
+        countdownLabel.setAccessibilityLabel(lockState.isWaiting ? "Keyboard status" : "Time remaining")
+        if lockState.isWaiting {
+            headingLabel.stringValue = "Ready to clean"
+            supportingLabel.stringValue = "Start wiping your keyboard to begin the countdown."
+            countdownLabel.stringValue = "Keyboard Locked"
+            countdownLabel.setAccessibilityValue(countdownLabel.stringValue)
+            onStatusTitleChange?("…")
+        } else if !isKeyboardDisabled {
+            onStatusTitleChange?("")
             countdownLabel.stringValue = ""
             countdownLabel.setAccessibilityValue(nil)
         }
     }
 
     private func cleanupLock() {
-        isKeyboardDisabled = false
-        unlockDeadline = nil
+        lockState = .idle
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)

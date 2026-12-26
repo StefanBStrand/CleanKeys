@@ -854,6 +854,7 @@
                     <connections>
                         <outlet property="headingLabel" destination="ui-heading" id="ui-heading-outlet" />
                         <outlet property="supportingLabel" destination="ui-support" id="ui-support-outlet" />
+                        <outlet property="footerLabel" destination="ui-footer" id="ui-footer-outlet" />
                         <outlet property="keyboardIcon" destination="ui-keyboard" id="ui-icon-outlet" />
                         <outlet property="countdownLabel" destination="pa5-tJ-aVM" id="zCN-UO-qhJ" />
                         <outlet property="disableButton" destination="CYn-Mx-ff3" id="u3k-16-aqb" />
