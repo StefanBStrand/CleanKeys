@@ -11,6 +11,11 @@
 		F835F7E32BFD38A500A4D94A /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F835F7E22BFD38A500A4D94A /* ViewController.swift */; };
 		F835F7E52BFD38A600A4D94A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F835F7E42BFD38A600A4D94A /* Assets.xcassets */; };
 		F835F7E82BFD38A600A4D94A /* Base in Resources */ = {isa = PBXBuildFile; fileRef = F835F7E72BFD38A600A4D94A /* Base */; };
+		E371849043A147D190867FD0 /* LockState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A6A7A73A6C74A86BF5C0BBE /* LockState.swift */; };
+		15C36D2F9DF7471DA5697A92 /* LockState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A6A7A73A6C74A86BF5C0BBE /* LockState.swift */; };
+		C80106634259442A9D16E047 /* LockSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5BA8FD96090449DA99F443D /* LockSession.swift */; };
+		918D608BC71E4F29889BCE43 /* LockSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5BA8FD96090449DA99F443D /* LockSession.swift */; };
+		2A51DAE9119044438BC76C1F /* LockSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340287BDA3BB4792BFC3E6CB /* LockSessionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,10 +25,21 @@
 		F835F7E42BFD38A600A4D94A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F835F7E72BFD38A600A4D94A /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		F835F7E92BFD38A600A4D94A /* CleanKeys.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CleanKeys.entitlements; sourceTree = "<group>"; };
+		4A6A7A73A6C74A86BF5C0BBE /* LockState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockState.swift; sourceTree = "<group>"; };
+		D5BA8FD96090449DA99F443D /* LockSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockSession.swift; sourceTree = "<group>"; };
+		340287BDA3BB4792BFC3E6CB /* LockSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockSessionTests.swift; sourceTree = "<group>"; };
+		FAB408282A9547A6A933E07C /* CleanKeysTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CleanKeysTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		F835F7DA2BFD38A500A4D94A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DAE83E3C91E74F569070904B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -37,6 +53,7 @@
 			isa = PBXGroup;
 			children = (
 				F835F7DF2BFD38A500A4D94A /* CleanKeys */,
+				3A4C408DF8364999A307E0D0 /* CleanKeysTests */,
 				F835F7DE2BFD38A500A4D94A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -44,6 +61,7 @@
 		F835F7DE2BFD38A500A4D94A /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				FAB408282A9547A6A933E07C /* CleanKeysTests.xctest */,
 				F835F7DD2BFD38A500A4D94A /* CrumbMode.app */,
 			);
 			name = Products;
@@ -54,11 +72,21 @@
 			children = (
 				F835F7E02BFD38A500A4D94A /* AppDelegate.swift */,
 				F835F7E22BFD38A500A4D94A /* ViewController.swift */,
+				4A6A7A73A6C74A86BF5C0BBE /* LockState.swift */,
+				D5BA8FD96090449DA99F443D /* LockSession.swift */,
 				F835F7E42BFD38A600A4D94A /* Assets.xcassets */,
 				F835F7E62BFD38A600A4D94A /* Main.storyboard */,
 				F835F7E92BFD38A600A4D94A /* CleanKeys.entitlements */,
 			);
 			path = CleanKeys;
+			sourceTree = "<group>";
+		};
+		3A4C408DF8364999A307E0D0 /* CleanKeysTests */ = {
+			isa = PBXGroup;
+			children = (
+				340287BDA3BB4792BFC3E6CB /* LockSessionTests.swift */,
+			);
+			path = CleanKeysTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -80,6 +108,23 @@
 			productName = CrumbMode;
 			productReference = F835F7DD2BFD38A500A4D94A /* CrumbMode.app */;
 			productType = "com.apple.product-type.application";
+		};
+		6D5E0CD77E514D889A648477 /* CleanKeysTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8E7ACCD6AFA7410A949C2E0A /* Build configuration list for PBXNativeTarget "CleanKeysTests" */;
+			buildPhases = (
+				6CE975FB28A349D4BB857466 /* Sources */,
+				DAE83E3C91E74F569070904B /* Frameworks */,
+				BEF4A9D2AA174E11AE5FE57A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CleanKeysTests;
+			productName = CleanKeysTests;
+			productReference = FAB408282A9547A6A933E07C /* CleanKeysTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -110,6 +155,7 @@
 			projectRoot = "";
 			targets = (
 				F835F7DC2BFD38A500A4D94A /* CleanKeys */,
+				6D5E0CD77E514D889A648477 /* CleanKeysTests */,
 			);
 		};
 /* End PBXProject section */
@@ -124,6 +170,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BEF4A9D2AA174E11AE5FE57A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -132,7 +185,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				F835F7E32BFD38A500A4D94A /* ViewController.swift in Sources */,
+				E371849043A147D190867FD0 /* LockState.swift in Sources */,
+				C80106634259442A9D16E047 /* LockSession.swift in Sources */,
 				F835F7E12BFD38A500A4D94A /* AppDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6CE975FB28A349D4BB857466 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				15C36D2F9DF7471DA5697A92 /* LockState.swift in Sources */,
+				918D608BC71E4F29889BCE43 /* LockSession.swift in Sources */,
+				2A51DAE9119044438BC76C1F /* LockSessionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -342,6 +407,28 @@
 			};
 			name = Release;
 		};
+		608F7CB8E91C46CB9FF8D5C2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = Devstrand.CleanKeysTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		199391EA49AB4BE3B896D10D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = Devstrand.CleanKeysTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -359,6 +446,15 @@
 			buildConfigurations = (
 				F835F7ED2BFD38A600A4D94A /* Debug */,
 				F835F7EE2BFD38A600A4D94A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8E7ACCD6AFA7410A949C2E0A /* Build configuration list for PBXNativeTarget "CleanKeysTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				608F7CB8E91C46CB9FF8D5C2 /* Debug */,
+				199391EA49AB4BE3B896D10D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
